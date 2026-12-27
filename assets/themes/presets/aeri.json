@@ -1,0 +1,27 @@
+{
+  "id": "aeri",
+  "name": "YouTube Music Premium",
+  "creators": ["nandanannn24"],
+  "blurb": "Authentic YouTube Music Premium dark interface — pure obsidian #030303, YouTube Red #FF0000, crisp typography, and subtle ambient artwork glow.",
+  "source": "YouTube Music Rust",
+  "accent": "#ff0000",
+  "background": { "mode": "kawarp", "solid": "#030303", "np_dim": 0.86, "scrim": 0.42 },
+  "lyrics": {
+    "rem": 16,
+    "opacity_transition": { "secs": 0.195 },
+    "blur_transition": { "secs": 0.35 }
+  },
+  "cover": { "radius": 8, "shadow": 0.45, "shadow_blur": 48 },
+  "now_playing": { "title_align": "left", "title_px": 28, "artist_px": 17 },
+  "chrome": { "bar_height": 82, "bar_radius": 0, "bar_margin": [0, 0] },
+  "app": {
+    "page_bg": "same",
+    "sidebar": "solid",
+    "bar_alpha": 0.96,
+    "card_radius": 6,
+    "thumb_radius": 4,
+    "panel_radius": 12,
+    "search_radius": 20,
+    "text_dim": "#aaaaaa"
+  }
+}

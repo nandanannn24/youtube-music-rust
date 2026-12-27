@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YouTube Music Rust</string>
+    <string name="notification_channel_name">YouTube Music Rust Playback</string>
+    <string name="notification_channel_desc">Now playing controls and progress</string>
+    <string name="action_prev">Previous</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_next">Next</string>
+</resources>

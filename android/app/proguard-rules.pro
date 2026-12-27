@@ -1,0 +1,5 @@
+-keep class app.aeri.music.AeriBridge { *; }
+-keep class app.aeri.music.MainActivity { *; }
+-keep class app.aeri.music.MediaPlaybackService { *; }
+-keep class app.aeri.music.WebViewAuthActivity { *; }
+-keep class com.google.androidgamesdk.** { *; }

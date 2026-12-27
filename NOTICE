@@ -1,0 +1,18 @@
+YouTube Music Rust
+Copyright (C) 2026 Priyoga Listyo Ananda (@nandanannn24)
+
+This project is free software licensed under the GNU General Public License v3.0
+(GPL-3.0-only). See the LICENSE file for the complete license text.
+
+Upstream Attribution:
+This open-source project is derived from and extends `ytm-rs` (Aeri) by grapedjuice
+and contributors (https://github.com/grapedjuice/ytm-rs), originally distributed
+under GPL-3.0-only.
+
+Major additions & modifications in YouTube Music Rust by @nandanannn24:
+- Authentic YouTube Music Premium dark UI & icon system across Windows, Android, and iOS
+- Full Android (GameActivity / GLES / MediaSession / Keystore / WebView) and iOS
+  (UIKit / Metal / AVAudioSession / Keychain / WKWebView) native platform bridges
+- Hardened Google / YouTube Music sign-in flows across Windows, Android, and iOS
+- Offline Local Albums & Playlists manager with per-track offline downloads
+- Unified multi-platform Windows (.exe), Android (.apk), and iOS (.ipa) release packaging

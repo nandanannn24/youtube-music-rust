@@ -1,0 +1,203 @@
+name: Multi-Platform Release (Windows, Android, iOS)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: |
+          VER="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="v${VER}"
+            fi
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: prepare
+    name: Windows x64 (.exe installer + portable zip)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Stage WebView2Loader.dll if present
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Path target\release\build -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if ($dll) { Copy-Item -Force $dll.FullName target\release\WebView2Loader.dll }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Inno Setup installer
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$env:VERSION installer\ytm-rs.iss
+          Copy-Item -Force "installer\Output\youtube-music-rust-$env:VERSION-windows-x64-setup.exe" "youtube-music-rust-$env:VERSION-windows-x64-setup.exe"
+
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $dir = "portable-stage"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target\release\ytm-rs.exe $dir\
+          if (Test-Path target\release\WebView2Loader.dll) { Copy-Item target\release\WebView2Loader.dll $dir\ }
+          Copy-Item installer\portable.txt, README.md, LICENSE $dir\
+          if (Test-Path NOTICE) { Copy-Item NOTICE $dir\ }
+          Compress-Archive -Path "$dir\*" -DestinationPath "youtube-music-rust-$env:VERSION-windows-x64-portable.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            youtube-music-rust-*-windows-x64-setup.exe
+            youtube-music-rust-*-windows-x64-portable.zip
+
+  android:
+    needs: prepare
+    name: Android arm64-v8a (.apk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm64
+
+      - name: Install libclang, Android NDK 28.2.13676358 & cargo-ndk
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libclang-dev clang > /dev/null
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          cargo install cargo-ndk --locked
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Build Rust cdylib for arm64-v8a
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs build --release --locked --lib
+          cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release*.apk "../youtube-music-rust-${VERSION}-android-arm64-v8a.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: youtube-music-rust-*-android-arm64-v8a.apk
+
+  ios:
+    needs: prepare
+    name: iOS arm64 / Metal (.ipa)
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-arm64
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build iOS IPA
+        run: |
+          chmod +x ios/build-ios.sh
+          ./ios/build-ios.sh release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: youtube-music-rust-*-ios.ipa
+
+  publish:
+    needs: [prepare, windows, android, ios]
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          sha256sum youtube-music-rust-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VER: ${{ needs.prepare.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "YouTube Music Rust ${TAG}" \
+              --notes "Native cross-platform YouTube Music Premium client in Rust for Windows (x64), Android (arm64-v8a), and iOS (arm64/Metal)."
+          fi

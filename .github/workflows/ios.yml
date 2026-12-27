@@ -1,0 +1,80 @@
+name: Build iOS IPA
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "Build profile (release or debug)"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+  push:
+    branches:
+      - main
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+      - "assets/**"
+      - "ios/**"
+      - "vendor/**"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  build-ios-ipa:
+    name: Build iOS IPA (arm64 / Metal)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode toolchain
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Install Rust toolchain & aarch64-apple-ios target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Cargo registry and target artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-arm64
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned IPA
+        run: |
+          chmod +x ios/build-ios.sh
+          ./ios/build-ios.sh "${{ inputs.build_mode || 'release' }}"
+
+      - name: Verify IPA & compute SHA-256
+        run: |
+          VER="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          IPA="youtube-music-rust-${VER}-ios.ipa"
+          ls -lh "$IPA"
+          unzip -l "$IPA" | head -n 40
+          shasum -a 256 "$IPA" > "${IPA}.sha256"
+          cat "${IPA}.sha256"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-music-rust-ios-ipa
+          path: |
+            youtube-music-rust-*-ios.ipa
+            youtube-music-rust-*-ios.ipa.sha256
+          retention-days: 90
