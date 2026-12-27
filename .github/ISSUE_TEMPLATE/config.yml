@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Ask a question
-    url: https://github.com/grapedjuice/ytm-rs/discussions/categories/q-a
-    about: Not sure something is a bug? Ask in Discussions.
-  - name: Share your setup
-    url: https://github.com/grapedjuice/ytm-rs/discussions/categories/show-and-tell
-    about: Show off your theme, colors or favorite lyrics view.
+  - name: Q&A and Discussions
+    url: https://github.com/nandanannn24/youtube-music-rust/discussions
+    about: Have a question, install tip, or setup showcase? Start a discussion here.
+  - name: Latest Releases (Windows, Android, iOS)
+    url: https://github.com/nandanannn24/youtube-music-rust/releases/latest
+    about: Download official prebuilt installers and verify SHA-256 checksums.

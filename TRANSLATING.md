@@ -1,52 +1,19 @@
-# Translating Aeri
+# Translating YouTube Music Rust
 
-Thanks for helping! The app's own text (its buttons, menus, settings and notices) lives in `locales/`, one folder per language. English, in `locales/en-US/`, is the source.
+Thank you for helping localize **YouTube Music Rust**! All user-facing interface strings live in `locales/`, organized by BCP-47 locale folder. English (`locales/en-US/`) is the canonical source.
 
-The desktop interface has catalogs for Settings, navigation, playback, dialogs, comments,
-Listen together, Spotify transfer, and other app messages.
+## How to Add or Update a Translation
 
-## How to translate
+1. Copy `locales/en-US/` to your language folder (for example `locales/id-ID/`, `locales/es-ES/`, or `locales/ja-JP/`), or edit the existing folder.
+2. In `app.ftl`, set `language-name` to the native name of the language (e.g. `Bahasa Indonesia`, `Español`, `日本語`).
+3. Translate only the text after `=` and preserve message IDs and `{ $variable }` placeholders intact.
+4. Open a pull request against `main` — partial translations are welcome and automatically fall back to English for untranslated keys.
 
-1. Copy `locales/en-US/` to a folder named after your language, for example `locales/pt-BR/`, `locales/es-ES/` or `locales/id-ID/`. If the folder is already there, open it.
-2. In `app.ftl`, set `language-name` to your language's name in itself (`Português`, `Español`, `Bahasa Indonesia`).
-3. Translate the text after each `=`. Leave the id before it (`settings-keep-on-top`) as it is.
-4. Open a pull request. One file at a time is fine.
+## Testing Locally
 
-A browser-based way to translate, with no Git needed, is coming.
-
-## What the files look like
-
-```
-settings-keep-on-top = Keep on top
-settings-keep-on-top-desc = The mini player stays above other windows.
-
-likes-removed = { $count ->
-    [one] Removed { $count } like
-   *[other] Removed { $count } likes
-}
-```
-
-- Lines starting with `#` are notes for you; they don't need translating.
-- `{ $count }`, `{ $name }` and the like are filled in by the app. Keep them as they are; you can move them anywhere in the sentence.
-- Lines with `[one]` and `*[other]` pick a wording by number. Give the forms your language uses: Indonesian needs only `*[other]`; Arabic uses `[zero]`, `[one]`, `[two]`, `[few]`, `[many]` and `*[other]`. Keep the `*` on the last one. The [Fluent guide](https://projectfluent.org/fluent/guide/selectors.html) has more.
-- Anything you haven't translated yet shows in English, so a partly done language still works.
-
-## Tips
-
-- Keep it short. Buttons and row titles have limited room, so a shorter word that means the same thing is better.
-- Use the words your language's other apps use for things like "queue", "playlist" and "shuffle".
-- Song titles, artist names and YouTube Music's shelves ("Quick picks") come from YouTube Music, not the app, so you won't find them here.
-
-## Trying your translation
-
-You need [Rust](https://rustup.rs) to build the app from source:
-
-```
+```bash
+cargo test --locked i18n
 cargo run
 ```
 
-Then pick your language in **Settings › General › Language** and restart. `LANGUAGES` in `src/i18n.rs` sets the order in both the interface and lyrics language pickers. Each entry pairs a catalog locale with the lyrics translation service's language code.
-
-`cargo test i18n` checks that every file reads correctly.
-
-To check the app has room for longer text, start it with `YTM_PSEUDO_LOCALE=1`: every translated message shows stretched and bracketed, like `[Ķééƥ ŏñ ţŏƥ ~~~~]`. Text still in plain English isn't translatable yet; text cut off has too little room. Both are worth an issue.
+Switch languages under **Settings › General › Language** and restart the app. You can also test layout overflow with `YTM_PSEUDO_LOCALE=1`.

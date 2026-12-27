@@ -19,7 +19,6 @@ status-added-liked = S-a adăugat la Muzică apreciată
 status-sign-in-like = Conectează-te pentru a aprecia piese
 status-sign-in-rate = Conectează-te pentru a evalua piese
 status-sign-in-edit = Conectează-te pentru a edita playlisturi
-status-sign-in-create = Conectează-te pentru a crea playlisturi
 status-sign-in-save = Conectează-te pentru a salva în bibliotecă
 status-sign-in-subscribe = Conectează-te pentru a te abona
 status-sign-in-upload = Conectează-te pentru a încărca muzică

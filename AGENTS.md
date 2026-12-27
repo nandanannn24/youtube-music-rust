@@ -1,8 +1,8 @@
-# Notes for coding agents
+# Notes for Coding Agents
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything or open a pull request. In short:
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before modifying code or opening a pull request in **YouTube Music Rust**.
 
-- At most two open pull requests per person at a time. Wait until one is merged or closed before you open another.
-- Text people see is American English ("color", "center"), through `tr!` and `locales/en-US/`.
-- One pull request, one change. Fill in the [pull request template](.github/pull_request_template.md).
-- Before you open it, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` must pass. Then run the app and say what you tried. A build alone is not a check.
+- Keep user-facing text in American English (`color`, `center`, `canceled`) through `tr!` and `locales/en-US/`.
+- Keep pull requests focused on one change and fill in [.github/pull_request_template.md](.github/pull_request_template.md).
+- Before opening a PR or releasing, both `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` must pass cleanly.
+- Never commit secrets, signing keystores, or local `launch-kit/` assets.

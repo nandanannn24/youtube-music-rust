@@ -66,13 +66,13 @@ cat > "$pkg/DEBIAN/control" <<EOF
 Package: ytm-rs
 Version: $epoch$debver
 Architecture: $arch
-Maintainer: grapedjuice <82706397+grapedjuice@users.noreply.github.com>
+Maintainer: Priyoga Listyo Ananda <priyogalistyoananda26@gmail.com>
 Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
 Depends: $depends
 Recommends: pulseaudio-utils
 Section: sound
 Priority: optional
-Homepage: https://github.com/grapedjuice/ytm-rs
+Homepage: https://github.com/nandanannn24/youtube-music-rust
 Description: Aeri, a native YouTube Music client
  A fast, native YouTube Music client. It used to be called ytm-rs.
 EOF

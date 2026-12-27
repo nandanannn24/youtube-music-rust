@@ -637,9 +637,10 @@ mod tests {
         let has = |cookie: &str| Session::new(cookie.into(), 0, None).has_auth_cookie();
         assert!(has("SID=x; SAPISID=abc"));
         assert!(has("__Secure-1PAPISID=abc"));
+        assert!(has("__Secure-3PAPISID=abc"));
         assert!(!has("SID=x; SAPISID="));
         assert!(!has("SAPISID= ; __Secure-1PAPISID="));
-        assert!(!has("__Secure-3PAPISID=abc"));
+        assert!(!has("SID=x; HSID=abc"));
     }
 
     /// An account menu as music.youtube.com sends it (trimmed): signed in when `header`,

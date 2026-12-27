@@ -19,7 +19,6 @@ status-added-liked = पसंदीदा संगीत में जोड�
 status-sign-in-like = गाने पसंद करने के लिए साइन इन करें
 status-sign-in-rate = गानों को रेट करने के लिए साइन इन करें
 status-sign-in-edit = प्लेलिस्ट संपादित करने के लिए साइन इन करें
-status-sign-in-create = प्लेलिस्ट बनाने के लिए साइन इन करें
 status-sign-in-save = लाइब्रेरी में सहेजने के लिए साइन इन करें
 status-sign-in-subscribe = सदस्यता लेने के लिए साइन इन करें
 status-sign-in-upload = संगीत अपलोड करने के लिए साइन इन करें

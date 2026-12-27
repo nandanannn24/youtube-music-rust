@@ -33,7 +33,6 @@ ios/*.xcodeproj/
 # Windows build/installer artifacts
 youtube-music-rust-*.exe
 youtube-music-rust-*.zip
-my-love-feliciana-setup-*.exe
 *.exe.sha256
 SHA256SUMS.txt
 

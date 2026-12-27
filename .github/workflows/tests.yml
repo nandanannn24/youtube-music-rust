@@ -5,10 +5,10 @@ name: Tests
 # Not for changes only to the README and its screenshots, which the code doesn't use.
 on:
   pull_request:
-    paths-ignore: [README.md, docs/readme/**]
+    paths-ignore: [README.md, CHANGELOG.md, CODE_OF_CONDUCT.md, docs/**]
   push:
     branches: [main]
-    paths-ignore: [README.md, docs/readme/**]
+    paths-ignore: [README.md, CHANGELOG.md, CODE_OF_CONDUCT.md, docs/**]
   workflow_dispatch:
 
 permissions:

@@ -1,35 +1,33 @@
-name: Feature request
-description: Something the app could do, or do better.
+name: Feature Request
+description: Suggest an improvement, platform enhancement, or new capability.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        One request per issue, please, and [search the existing ones](https://github.com/grapedjuice/ytm-rs/issues?q=is%3Aissue) first: adding a 👍 to one that's already there counts for more than a duplicate.
+        Please [search existing feature requests](https://github.com/nandanannn24/youtube-music-rust/issues?q=is%3Aissue) first — adding a 👍 to an existing thread helps prioritize it!
   - type: textarea
     id: problem
     attributes:
-      label: What you're trying to do
-      description: The situation where the app falls short today. This matters more than the solution.
-      placeholder: Many remixes are only uploaded as regular videos, and search doesn't show them.
+      label: Problem or motivation
+      description: Describe the workflow or frustration this feature would solve.
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: What you'd like
-      description: How it could work. If YouTube Music or another app already does it, say where, and add a screenshot.
+      label: Proposed solution
+      description: Describe how you envision this working, including mockups or examples if helpful.
     validations:
       required: true
   - type: input
-    id: os
+    id: platform
     attributes:
-      label: Operating system
-      description: If it's about one platform or desktop.
-      placeholder: "Linux, GNOME on Wayland"
+      label: Target platform(s)
+      placeholder: "Windows, Android, iOS, or All"
   - type: checkboxes
     id: pr
     attributes:
-      label: Pull request
+      label: Contribution
       options:
-        - label: I'd like to work on this myself. (For anything large, wait for a reply here before starting.)
+        - label: I would like to help implement this in a pull request.

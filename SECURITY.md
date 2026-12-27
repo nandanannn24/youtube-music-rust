@@ -2,17 +2,17 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.3.x   | :white_check_mark: |
-| < 0.3   | :x:                |
+| Version | Supported |
+| :--- | :--- |
+| `1.0.x` | :white_check_mark: Supported |
+| `< 1.0` | :x: Unsupported |
 
 ## Reporting a Vulnerability
 
-Please don't report security vulnerabilities through public GitHub issues, discussions or pull requests.
+Please **do not** report security vulnerabilities through public GitHub issues, pull requests, or discussions.
 
-Instead, report them through GitHub's [private vulnerability reporting](https://github.com/grapedjuice/ytm-rs/security/advisories/new). You can find out more about the process [here](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability).
+Instead, report them confidentially via GitHub's **[Private Vulnerability Reporting](https://github.com/nandanannn24/youtube-music-rust/security/advisories/new)**.
 
-You should get a reply within 7 days. If the vulnerability is accepted, a fix will be released and a security advisory published, crediting you unless you ask not to be. If it's declined, you'll be told why.
-
-Please don't disclose the vulnerability publicly until a fix has been released.
+- We aim to acknowledge reports within **7 days**.
+- Accepted vulnerabilities will be patched and disclosed responsibly once a release is published.
+- Please do not publicly disclose details before a fix is available.
