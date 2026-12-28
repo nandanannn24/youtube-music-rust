@@ -4,7 +4,6 @@
 //! out here too.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use egui::{Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -71,7 +70,7 @@ struct Memo {
     own: bool,
     sort: Sort,
     list: ListKey,
-    rows: Rc<[usize]>,
+    rows: Arc<[usize]>,
 }
 
 /// Which songs, in which order: where they're kept, how many, and their ids (a row moved
@@ -79,7 +78,7 @@ struct Memo {
 type ListKey = (usize, usize, u64);
 
 /// The Library grid's last answer: its sort, the cards it was for, and their order.
-type CardMemo = (Sort, ListKey, Rc<[usize]>);
+type CardMemo = (Sort, ListKey, Arc<[usize]>);
 
 /// The folded title, artists and album of each song in one list, joined so any query word
 /// can be looked for with one `contains` each.
@@ -123,7 +122,7 @@ impl ListFind {
 
     /// The rows of `tracks` to show on `page`, in the order shown; `None` when it's
     /// neither narrowed nor sorted.
-    pub fn rows(&self, page: &Page, tracks: &[Track]) -> Option<Rc<[usize]>> {
+    pub fn rows(&self, page: &Page, tracks: &[Track]) -> Option<Arc<[usize]>> {
         let asked = if self.page.as_ref() == Some(page) { self.query.as_str() } else { "" };
         let sort = self.sort(page);
         if asked.trim().is_empty() && sort == Sort::Default && !tracks.iter().any(|t| self.leaves_out(page, t)) {
@@ -133,7 +132,7 @@ impl ListFind {
         let list = list_key(tracks);
         let mut memo = self.memo.borrow_mut();
         if let Some(m) = memo.as_ref().filter(|m| m.query == asked && m.hide_explicit == self.hide_explicit && Arc::ptr_eq(&m.hiding, &self.hiding) && m.own == own && m.sort == sort && m.list == list) {
-            return Some(Rc::clone(&m.rows));
+            return Some(Arc::clone(&m.rows));
         }
         let query = fold(asked);
         let words: Vec<&str> = query.split_whitespace().collect();
@@ -148,14 +147,14 @@ impl ListFind {
             tracks.iter().enumerate().filter(|(i, t)| !self.leaves_out(page, t) && matches_text(&texts[*i], &words)).map(|(i, _)| i).collect()
         };
         sort_rows(&mut rows, tracks, sort);
-        let rows: Rc<[usize]> = rows.into();
-        *memo = Some(Memo { query: asked.to_owned(), hide_explicit: self.hide_explicit, hiding: Arc::clone(&self.hiding), own, sort, list, rows: Rc::clone(&rows) });
+        let rows: Arc<[usize]> = rows.into();
+        *memo = Some(Memo { query: asked.to_owned(), hide_explicit: self.hide_explicit, hiding: Arc::clone(&self.hiding), own, sort, list, rows: Arc::clone(&rows) });
         Some(rows)
     }
 
     /// All of `tracks` in the order `page` sorts them, for its Play button; `None` when
     /// it isn't sorted.
-    pub fn sorted(&self, page: &Page, tracks: &[Track]) -> Option<Rc<[usize]>> {
+    pub fn sorted(&self, page: &Page, tracks: &[Track]) -> Option<Arc<[usize]>> {
         let sort = self.sort(page);
         (sort != Sort::Default).then(|| {
             let mut rows: Vec<usize> = (0..tracks.len()).collect();
@@ -208,7 +207,7 @@ impl ListFind {
     }
 
     /// The Library grid on `page` in its sorted order, as indices into `cards`.
-    pub fn cards(&self, page: &Page, cards: &[Card]) -> Rc<[usize]> {
+    pub fn cards(&self, page: &Page, cards: &[Card]) -> Arc<[usize]> {
         let sort = self.sort(page);
         if !matches!(sort, Sort::Title | Sort::TitleDesc) {
             return (0..cards.len()).collect::<Vec<_>>().into();
@@ -216,15 +215,15 @@ impl ListFind {
         let list = (cards.as_ptr() as usize, cards.len(), fingerprint(cards.iter().map(|c| c.title.as_str())));
         let mut memo = self.card_memo.borrow_mut();
         if let Some((_, _, rows)) = memo.as_ref().filter(|(s, l, _)| *s == sort && *l == list) {
-            return Rc::clone(rows);
+            return Arc::clone(rows);
         }
         let mut rows: Vec<usize> = (0..cards.len()).collect();
         match sort {
             Sort::Title => rows.sort_by_cached_key(|&i| fold(&cards[i].title)),
             _ => rows.sort_by_cached_key(|&i| std::cmp::Reverse(fold(&cards[i].title))),
         }
-        let rows: Rc<[usize]> = rows.into();
-        *memo = Some((sort, list, Rc::clone(&rows)));
+        let rows: Arc<[usize]> = rows.into();
+        *memo = Some((sort, list, Arc::clone(&rows)));
         rows
     }
 
@@ -560,10 +559,10 @@ mod tests {
         let mut tracks = songs();
         let first = f.rows(&page, &tracks).unwrap();
         let again = f.rows(&page, &tracks).unwrap();
-        assert!(std::rc::Rc::ptr_eq(&first, &again));
+        assert!(std::sync::Arc::ptr_eq(&first, &again));
         // An id changed in place: the memo is made again instead of reusing the old rows.
         tracks[0].id.push_str("-remix");
-        assert!(!std::rc::Rc::ptr_eq(&first, &f.rows(&page, &tracks).unwrap()));
+        assert!(!std::sync::Arc::ptr_eq(&first, &f.rows(&page, &tracks).unwrap()));
     }
 
     #[test]

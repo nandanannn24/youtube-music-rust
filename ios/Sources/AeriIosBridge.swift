@@ -20,10 +20,12 @@ final class AeriIosRuntime: NSObject {
 
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(onDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(onWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(onKeyboardFrameChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         nc.addObserver(self, selector: #selector(onKeyboardHidden(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         nc.addObserver(self, selector: #selector(onOrientationChanged), name: UIDevice.orientationDidChangeNotification, object: nil)
         nc.addObserver(self, selector: #selector(onAudioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        nc.addObserver(self, selector: #selector(onAudioInterruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
     }
 
     func configureAudioSession() {
@@ -113,6 +115,36 @@ final class AeriIosRuntime: NSObject {
         pushInsets()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.pushInsets()
+        }
+    }
+
+    @objc private func onWillEnterForeground() {
+        configureAudioSession()
+        pushInsets()
+    }
+
+    @objc private func onAudioInterruption(_ notif: Notification) {
+        guard
+            let info = notif.userInfo,
+            let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+            let type = AVAudioSession.InterruptionType(rawValue: typeRaw)
+        else { return }
+        switch type {
+        case .began:
+            "pause".withCString { ptr in
+                aeri_ios_on_media_action(ptr, 0)
+            }
+        case .ended:
+            configureAudioSession()
+            let optsRaw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let opts = AVAudioSession.InterruptionOptions(rawValue: optsRaw)
+            if opts.contains(.shouldResume) {
+                "play".withCString { ptr in
+                    aeri_ios_on_media_action(ptr, 0)
+                }
+            }
+        @unknown default:
+            break
         }
     }
 

@@ -3572,6 +3572,50 @@ impl eframe::App for App {
     }
 }
 
+#[cfg(target_os = "android")]
+impl App {
+    pub fn backend_clone(&self) -> Backend {
+        self.backend.clone()
+    }
+
+    /// Release OpenGL resources tied to a destroyed Android `MainActivity` while keeping
+    /// the live audio engine, backend, and queue intact for instant resume when reopened.
+    pub fn detach_android_gl(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.settle_now();
+        if let Some(gl) = gl {
+            if let Some(bg) = self.bg.take() {
+                bg.destroy(gl);
+            }
+            crate::shader::destroy_glass(gl);
+        } else {
+            self.bg = None;
+        }
+        self.video_frame = None;
+        self.glow = None;
+        self.cover_clip = None;
+        self.lyric_view.reset_textures();
+        self.mini.reset_textures();
+        comments::forget_gifs();
+        if matches!(self.dialog, Some(Dialog::AlbumCover(_))) {
+            self.dialog = None;
+        }
+    }
+
+    /// Re-bind a fresh OpenGL background shader and egui state after Android recreates
+    /// `MainActivity` in the same process while music kept playing in the background.
+    pub fn reattach_android(&mut self, bg: Option<Background>) {
+        self.bg = bg;
+        if let (Some(bg), Some(art)) = (&self.bg, &self.track_art) {
+            bg.set_art(art.clone(), 1.0);
+        }
+        self.chrome_applied = None;
+        self.last_frame = 0.0;
+        self.art_changed = 0.0;
+        self.page_changed = -1.0;
+        self.window_hidden = false;
+    }
+}
+
 /// How often what the app keeps is saved.
 const AUTO_SAVE: Duration = Duration::from_secs(30);
 

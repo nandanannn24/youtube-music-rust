@@ -1,6 +1,6 @@
 [package]
 name = "ytm-rs"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 license = "GPL-3.0-only"
 repository = "https://github.com/nandanannn24/youtube-music-rust"
@@ -129,6 +129,8 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 winit = "0.30"
 
 [target.'cfg(windows)'.dependencies]
+# DirectX 12 + Vulkan fallback for Windows 10/11 (including Intel iGPU, ARM64, VMs, and WARP).
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "dx12", "vulkan"] }
 # Sing on the GPU through DirectML.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["directml"] }
 # Windows Credential Manager, for the Google and Spotify sign-ins.
@@ -218,6 +220,7 @@ winresource = "0.1.31"
 # It also hears the X11 settings that come after it connects, and takes the cursor size
 # from them (#326): see the ytm-rs notes in vendor/winit/src/platform_impl/linux/x11/xdisplay.rs.
 [patch.crates-io]
+eframe = { path = "vendor/eframe" }
 epaint = { path = "vendor/epaint" }
 souvlaki = { path = "vendor/souvlaki" }
 winit = { path = "vendor/winit" }

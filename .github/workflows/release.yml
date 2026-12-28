@@ -1,4 +1,7 @@
-name: Multi-Platform Release (Windows, Android, iOS)
+name: Multi-Platform Release (Windows, Android, iOS, macOS, Linux)
+
+env:
+  APP_PATHS: "src assets locales vendor Cargo.toml Cargo.lock build.rs android ios installer linux macos"
 
 on:
   push:
@@ -6,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v2.0.0)"
         required: false
         default: ""
 
@@ -20,7 +23,7 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: ver
         run: |
           VER="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
@@ -35,36 +38,46 @@ jobs:
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-  windows:
+  windows-x64:
     needs: prepare
-    name: Windows x64 (.exe installer + portable zip)
+    name: Windows 10/11 x64 (.exe installer + portable zip)
     runs-on: windows-latest
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       YTM_VERSION: ${{ needs.prepare.outputs.version }}
+      # Static MSVC CRT + static WebView2LoaderStatic.lib = single self-contained .exe
+      # that runs on fresh Windows 10 & Windows 11 with zero external DLLs.
+      RUSTFLAGS: "-C target-feature=+crt-static"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64
+          key: windows-x64-static
 
-      - name: Build release binary
+      - name: Build release binary (MSVC static CRT + DX12/Vulkan/OpenGL)
         run: cargo build --release --locked
 
-      - name: Stage WebView2Loader.dll if present
+      - name: Verify zero third-party runtime DLL imports
         shell: pwsh
         run: |
-          $dll = Get-ChildItem -Path target\release\build -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
-          if ($dll) { Copy-Item -Force $dll.FullName target\release\WebView2Loader.dll }
+          $dumpbin = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          if ($dumpbin) {
+            $out = & $dumpbin.FullName /dependents target\release\ytm-rs.exe
+            $out | Write-Host
+            if ($out -match 'VCRUNTIME140|MSVCP140|WebView2Loader\.dll|libgcc|libstdc\+\+|libwinpthread') {
+              Write-Error "Unexpected external runtime DLL dependency found in ytm-rs.exe!"
+            }
+          }
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
       - name: Build Inno Setup installer
+        shell: pwsh
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$env:VERSION installer\ytm-rs.iss
           Copy-Item -Force "installer\Output\youtube-music-rust-$env:VERSION-windows-x64-setup.exe" "youtube-music-rust-$env:VERSION-windows-x64-setup.exe"
@@ -75,70 +88,125 @@ jobs:
           $dir = "portable-stage"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item target\release\ytm-rs.exe $dir\
-          if (Test-Path target\release\WebView2Loader.dll) { Copy-Item target\release\WebView2Loader.dll $dir\ }
           Copy-Item installer\portable.txt, README.md, LICENSE $dir\
           if (Test-Path NOTICE) { Copy-Item NOTICE $dir\ }
           Compress-Archive -Path "$dir\*" -DestinationPath "youtube-music-rust-$env:VERSION-windows-x64-portable.zip" -Force
 
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows
+          name: release-windows-x64
           path: |
             youtube-music-rust-*-windows-x64-setup.exe
             youtube-music-rust-*-windows-x64-portable.zip
 
+  windows-arm64:
+    needs: prepare
+    name: Windows 11 ARM64 (.exe installer + portable zip)
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+      RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-arm64-static
+
+      - name: Build release binary (ARM64 MSVC static)
+        run: cargo build --release --locked --target aarch64-pc-windows-msvc
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Inno Setup ARM64 installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DArm64 /DAppVersion=$env:VERSION installer\ytm-rs.iss
+          Copy-Item -Force "installer\Output\youtube-music-rust-$env:VERSION-windows-arm64-setup.exe" "youtube-music-rust-$env:VERSION-windows-arm64-setup.exe"
+
+      - name: Package ARM64 portable zip
+        shell: pwsh
+        run: |
+          $dir = "portable-arm64"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target\aarch64-pc-windows-msvc\release\ytm-rs.exe $dir\
+          Copy-Item installer\portable.txt, README.md, LICENSE $dir\
+          if (Test-Path NOTICE) { Copy-Item NOTICE $dir\ }
+          Compress-Archive -Path "$dir\*" -DestinationPath "youtube-music-rust-$env:VERSION-windows-arm64-portable.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-arm64
+          path: |
+            youtube-music-rust-*-windows-arm64-setup.exe
+            youtube-music-rust-*-windows-arm64-portable.zip
+
   android:
     needs: prepare
-    name: Android arm64-v8a (.apk)
+    name: Android Universal (arm64-v8a + armeabi-v7a .apk)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       YTM_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: android-arm64
+          key: android-universal
 
       - name: Install libclang, Android NDK 28.2.13676358 & cargo-ndk
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libclang-dev clang > /dev/null
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "${SDK}/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           cargo install cargo-ndk --locked
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
 
-      - name: Build Rust cdylib for arm64-v8a
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+      - name: Build Rust cdylib for arm64-v8a + armeabi-v7a
         run: |
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs build --release --locked --lib
-          cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_NDK_HOME="${SDK}/ndk/28.2.13676358"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
+          test -d "${ANDROID_NDK_HOME}"
+          rm -rf android/app/src/main/jniLibs
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a
+          cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 -o android/app/src/main/jniLibs build --release --locked --lib
+          SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          cp "${SYSROOT}/aarch64-linux-android/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/
+          cp "${SYSROOT}/arm-linux-androideabi/libc++_shared.so" android/app/src/main/jniLibs/armeabi-v7a/
 
-      - name: Build Android APK
+      - name: Build Android Universal APK
         working-directory: android
         run: |
           gradle assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release*.apk "../youtube-music-rust-${VERSION}-android-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-release*.apk "../youtube-music-rust-${VERSION}-android-universal.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
-          path: youtube-music-rust-*-android-arm64-v8a.apk
+          path: youtube-music-rust-*-android-universal.apk
 
   ios:
     needs: prepare
@@ -149,7 +217,7 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       YTM_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -172,8 +240,82 @@ jobs:
           name: release-ios
           path: youtube-music-rust-*-ios.ipa
 
+  macos:
+    needs: prepare
+    name: macOS Apple Silicon + Intel (.dmg)
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-universal
+
+      - name: Build macOS arm64 & x86_64 DMG
+        run: |
+          chmod +x macos/bundle.sh
+          for spec in "aarch64-apple-darwin:arm64" "x86_64-apple-darwin:x86_64"; do
+            TARGET="${spec%%:*}"
+            TAG="${spec#*:}"
+            cargo build --release --locked --target "$TARGET"
+            OUT="macos-stage-$TAG"
+            mkdir -p "$OUT"
+            ./macos/bundle.sh "target/$TARGET/release/ytm-rs" "$VERSION" "$OUT"
+            hdiutil create -volname "YouTube Music Rust" -srcfolder "$OUT/ytm-rs.app" -ov -format UDZO "youtube-music-rust-${VERSION}-macos-${TAG}.dmg"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: youtube-music-rust-*-macos-*.dmg
+
+  linux:
+    needs: prepare
+    name: Linux x86_64 (.tar.gz)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      YTM_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-x64
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
+
+      - name: Build Linux release binary & tarball
+        run: |
+          cargo build --release --locked
+          STAGE="youtube-music-rust-${VERSION}-linux-x86_64"
+          mkdir -p "$STAGE"
+          cp target/release/ytm-rs README.md LICENSE linux/install.sh linux/portable.txt linux/ytm-rs.desktop "$STAGE/"
+          [ -f NOTICE ] && cp NOTICE "$STAGE/"
+          tar -czf "youtube-music-rust-${VERSION}-linux-x86_64.tar.gz" "$STAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: youtube-music-rust-*-linux-x86_64.tar.gz
+
   publish:
-    needs: [prepare, windows, android, ios]
+    needs: [prepare, windows-x64, windows-arm64, android, ios, macos, linux]
+    if: always() && needs.prepare.result == 'success' && needs.windows-x64.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success'
     name: Publish GitHub Release
     runs-on: ubuntu-latest
     steps:
@@ -194,10 +336,23 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           VER: ${{ needs.prepare.outputs.version }}
         run: |
+          cat > release-notes.md <<EOF
+          # YouTube Music Rust ${TAG} — All-Device Compatibility & Android Background Fix
+
+          ### Critical Fixes
+          - **Windows 10 & Windows 11 Launch Fix:** Compiled with MSVC static CRT (\`+crt-static\`) and statically embedded \`WebView2LoaderStatic.lib\` (zero \`0xC000007b\` or missing DLL errors, works even if launched directly from a portable zip), plus **DirectX 12 + Vulkan + WARP software fallback** for Intel iGPU, AMD, NVIDIA, ARM64, and VMs.
+          - **Android Background Playback & Reopen Fix:** Fixed the \`GameActivity\` / \`winit\` \`MainEvent::Destroy\` UI-thread deadlock and \`eframe\` EGL resume crash so the app **always opens instantly while music is playing in the background** (from launcher icon, Recents, or lock-screen notification) with zero stutter and zero duplicate audio streams.
+          - **Universal Android APK:** Now bundles both \`arm64-v8a\` (64-bit) and \`armeabi-v7a\` (32-bit) for Android 8.0–16 devices.
+          - **iOS Audio Resilience:** Added \`AVAudioSession\` interruption recovery for phone calls, alarms, and Siri.
+          - **Full All-Device Packages:** Added Windows 11 ARM64, macOS (Apple Silicon + Intel \`.dmg\`), and Linux x64 packages alongside Windows 10/11 x64, Android Universal, and iOS.
+
+          Verify every download against \`SHA256SUMS.txt\`.
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "YouTube Music Rust ${TAG}" --notes-file release-notes.md
           else
             gh release create "$TAG" dist/* \
               --title "YouTube Music Rust ${TAG}" \
-              --notes "Native cross-platform YouTube Music Premium client in Rust for Windows (x64), Android (arm64-v8a), and iOS (arm64/Metal)."
+              --notes-file release-notes.md
           fi

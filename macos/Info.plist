@@ -13,11 +13,11 @@
 	<key>CFBundleIconFile</key>
 	<string>ytm-rs</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.grapedjuice.ytm-rs</string>
+	<string>io.github.nandanannn24.ytm-rs</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Aeri</string>
+	<string>YouTube Music Rust</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -22,14 +22,19 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : GameActivity() {
+    companion object {
+        init {
+            System.loadLibrary("c++_shared")
+            System.loadLibrary("ytm_rs")
+        }
+    }
+
     private var pendingPickReqId: Long = 0L
     private var pendingSaveName: String = "export"
     private lateinit var openDocLauncher: ActivityResultLauncher<Intent>
     private lateinit var notifPermLauncher: ActivityResultLauncher<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        System.loadLibrary("c++_shared")
-        System.loadLibrary("ytm_rs")
         AeriBridge.attach(this)
 
         super.onCreate(savedInstanceState)
@@ -97,10 +102,18 @@ class MainActivity : GameActivity() {
         return super.onApplyWindowInsets(v, insets)
     }
 
+    override fun onResume() {
+        super.onResume()
+        AeriBridge.attach(this)
+        ViewCompat.requestApplyInsets(window.decorView)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        AeriBridge.attach(this)
         intent.dataString?.let { AeriBridge.reportDeepLink(it) }
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -119,8 +132,8 @@ class MainActivity : GameActivity() {
     }
 
     override fun onDestroy() {
-        AeriBridge.detach(this)
         super.onDestroy()
+        AeriBridge.detach(this)
     }
 
     fun launchDocumentPicker(reqId: Long, mode: Int, title: String, fileName: String, extCsv: String, multiple: Boolean) {

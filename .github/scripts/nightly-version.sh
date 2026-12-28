@@ -40,7 +40,7 @@ fi
 # a branch): then the patch after the newest release. A nightly named after a released
 # version would come before it, and never be offered. 2.0.x count as 0.3.4.x (see
 # src/update.rs), so they aren't the newest.
-latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v '^v2\.0\.' | sed 's/^v//' | sort -V | tail -1 || true)
+latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -1 || true)
 base=$cargo_ver
 if [ -n "$latest" ] && [ "$(printf '%s\n' "$cargo_ver" "$latest" | sort -V | tail -1)" = "$latest" ]; then
   IFS=. read -r major minor patch <<< "$latest"

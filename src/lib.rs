@@ -101,26 +101,94 @@ pub const DEFAULT_SIZE: [f32; 2] = [1200.0, 780.0];
 pub const MIN_SIZE: [f32; 2] = [760.0, 480.0];
 
 /// Android native entry point invoked by `GameActivity` (`android-activity`).
+///
+/// Re-entrant across Activity destroy -> recreate cycles while `MediaPlaybackService` keeps
+/// the process alive in the background playing music: the live `ui::App` (audio engine,
+/// backend, queue, playback state) is parked cleanly on `on_exit` after releasing OpenGL
+/// handles, and re-attached to the new EGL/egui context when the user reopens the app.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    use std::sync::{Mutex, RwLock};
+
+    static ANDROID_INIT: OnceLock<()> = OnceLock::new();
+    static ANDROID_CTX: RwLock<Option<egui::Context>> = RwLock::new(None);
+    static PARKED_APP: Mutex<Option<ui::App>> = Mutex::new(None);
+
+    struct AndroidAppHost(Option<ui::App>);
+
+    impl AndroidAppHost {
+        fn park(&mut self, gl: Option<&eframe::glow::Context>) {
+            if let Some(mut app) = self.0.take() {
+                app.detach_android_gl(gl);
+                *PARKED_APP.lock().unwrap_or_else(|e| e.into_inner()) = Some(app);
+            }
+        }
+    }
+
+    impl Drop for AndroidAppHost {
+        fn drop(&mut self) {
+            self.park(None);
+        }
+    }
+
+    impl eframe::App for AndroidAppHost {
+        fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+            self.0.as_ref().map_or([0.0, 0.0, 0.0, 1.0], |a| a.clear_color(visuals))
+        }
+
+        fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+            if let Some(a) = self.0.as_mut() {
+                a.logic(ctx, frame);
+            }
+        }
+
+        fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+            if let Some(a) = self.0.as_mut() {
+                a.ui(ui, frame);
+            }
+        }
+
+        fn persist_egui_memory(&self) -> bool {
+            self.0.as_ref().is_some_and(|a| a.persist_egui_memory())
+        }
+
+        fn auto_save_interval(&self) -> std::time::Duration {
+            self.0.as_ref().map_or(std::time::Duration::from_secs(30), |a| a.auto_save_interval())
+        }
+
+        fn save(&mut self, storage: &mut dyn eframe::Storage) {
+            if let Some(a) = self.0.as_mut() {
+                a.save(storage);
+            }
+        }
+
+        fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+            self.park(gl);
+            *ANDROID_CTX.write().unwrap_or_else(|e| e.into_inner()) = None;
+            android::clear_wake();
+        }
+    }
+
     let _ = rustls::crypto::ring::default_provider().install_default();
     android::init_logging();
     android::set_android_app(&app);
-    // Catch panics in logcat and filesDir/aeri.log instead of silently dying.
-    let default = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        log::error!("thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
-        default(info);
-    }));
 
     let data = data_dir();
     let _ = std::fs::create_dir_all(&data);
-    stream::init_dev_hooks();
-    proxy::init(&data);
-    std::thread::spawn(|| drop(sources::load(&data_dir())));
-    std::thread::spawn(|| backend::sweep_own_parts(&data_dir()));
-    preset::load_installed(&preset::themes_dir(&data));
+    ANDROID_INIT.get_or_init(|| {
+        // Install panic hook and run one-time process initialization only once per process.
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log::error!("thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
+            default(info);
+        }));
+        stream::init_dev_hooks();
+        proxy::init(&data);
+        std::thread::spawn(|| drop(sources::load(&data_dir())));
+        std::thread::spawn(|| backend::sweep_own_parts(&data_dir()));
+        preset::load_installed(&preset::themes_dir(&data));
+    });
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("YouTube Music Rust")
@@ -133,6 +201,7 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
         android_app: Some(app),
         viewport,
         renderer: eframe::Renderer::Glow,
+        run_and_return: true,
         persist_window: false,
         persistence_path: Some(data.join("app.ron")),
         multisampling: 0,
@@ -153,14 +222,32 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
             theme::install_fonts(&ctx, "inter", &[]);
             theme::warm_fonts(&ctx);
 
-            static CTX: OnceLock<egui::Context> = OnceLock::new();
-            let _ = CTX.set(ctx.clone());
+            *ANDROID_CTX.write().unwrap_or_else(|e| e.into_inner()) = Some(ctx.clone());
             let wake = || {
-                if let Some(c) = CTX.get() {
+                let ctx = ANDROID_CTX.read().unwrap_or_else(|e| e.into_inner()).clone();
+                if let Some(c) = ctx {
                     c.request_repaint();
                 }
             };
             android::set_wake(Arc::new(wake));
+
+            if let Some(gl) = &cc.gl {
+                shader::install_glass(gl);
+            }
+            let bg = cc
+                .gl
+                .as_ref()
+                .and_then(|gl| shader::Background::new(gl).map_err(|e| log::warn!("background shader unavailable: {e:#}")).ok());
+
+            // Fast path: Activity was recreated while MediaPlaybackService kept music playing.
+            if let Some(mut parked) = PARKED_APP.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                log::info!("android_main: reattaching parked app session to recreated MainActivity");
+                egui_extras::install_image_loaders(&ctx);
+                ctx.add_bytes_loader(Arc::new(images::HttpImages::new(parked.backend_clone())));
+                parked.reattach_android(bg);
+                ctx.request_repaint();
+                return Ok(Box::new(AndroidAppHost(Some(parked))));
+            }
 
             let volume = cc
                 .storage
@@ -188,15 +275,7 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
             android::set_media_channel(media_tx.clone(), media::Direct::new(audio.clone()));
             let media = Some(media::Media::new(None, media_tx, media::Direct::new(audio.clone()), wake));
 
-            if let Some(gl) = &cc.gl {
-                shader::install_glass(gl);
-            }
-            let bg = cc
-                .gl
-                .as_ref()
-                .and_then(|gl| shader::Background::new(gl).map_err(|e| log::warn!("background shader unavailable: {e:#}")).ok());
-
-            Ok(Box::new(ui::App::new(
+            Ok(Box::new(AndroidAppHost(Some(ui::App::new(
                 backend,
                 audio,
                 ui::Channels { resp_rx, audio_rx, media_rx },
@@ -204,9 +283,11 @@ pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 bg,
                 cc.storage,
                 language,
-            )))
+            )))))
         }),
     );
+    *ANDROID_CTX.write().unwrap_or_else(|e| e.into_inner()) = None;
+    android::clear_wake();
     if let Err(error) = run {
         log::error!("android run_native failed: {error}");
     }
@@ -377,6 +458,7 @@ pub fn desktop_main() -> eframe::Result {
         return Ok(());
     }
     init_logging();
+    let _ = std::fs::create_dir_all(data_dir());
     settle_window_system();
     trim_heap_periodically();
     update::clean_portable();
@@ -446,14 +528,13 @@ pub fn desktop_main() -> eframe::Result {
         ..Default::default()
     };
 
-    // Set once the window and GPU context are up: a GL error after that (a failed
-    // `swap_buffers` an hour in) isn't one at start-up and shouldn't switch renderers.
+    // Set only once initialization fully succeeds: an error during `Backend::new` or GPU
+    // context creation must still trigger the renderer fallback or startup error dialog.
     let started = std::cell::Cell::new(false);
     let run = eframe::run_native(
         "ytm-rs",
         options,
         Box::new(|cc| {
-            started.set(true);
             // The fallback drew: keep it, as a wgpu failure keeps OpenGL, so later launches
             // don't fail on OpenGL first and Settings shows what's in use.
             if renderer::retry() == Some(renderer::Renderer::Wgpu) && cc.wgpu_render_state.is_some() {
@@ -572,7 +653,7 @@ pub fn desktop_main() -> eframe::Result {
                 _ => None,
             };
 
-            Ok(Box::new(ui::App::new(
+            let app = ui::App::new(
                 backend,
                 audio,
                 ui::Channels { resp_rx, audio_rx, media_rx },
@@ -580,7 +661,9 @@ pub fn desktop_main() -> eframe::Result {
                 bg,
                 cc.storage,
                 language,
-            )))
+            );
+            started.set(true);
+            Ok(Box::new(app))
         }),
     );
     // Start a fresh process on the other renderer: eframe's event loop and GPU state
@@ -910,7 +993,13 @@ pub fn data_dir() -> std::path::PathBuf {
     if let Some(dir) = update::portable_dir() {
         return dir.join("data");
     }
-    directories::ProjectDirs::from("", "", "ytm-rs").expect("no home directory").data_dir().to_path_buf()
+    if let Some(dirs) = directories::ProjectDirs::from("", "", "ytm-rs") {
+        return dirs.data_dir().to_path_buf();
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.join("data")))
+        .unwrap_or_else(|| std::env::temp_dir().join("youtube-music-rust"))
 }
 
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]

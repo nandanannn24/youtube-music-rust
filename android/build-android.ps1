@@ -1,7 +1,7 @@
 param(
     [ValidateSet("debug", "release")]
     [string]$Mode = "release",
-    [string[]]$Targets = @("arm64-v8a", "x86_64")
+    [string[]]$Targets = @("arm64-v8a", "armeabi-v7a")
 )
 
 $ErrorActionPreference = "Stop"

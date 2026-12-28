@@ -175,6 +175,12 @@ impl<T: 'static> EventLoop<T> {
         );
         let redraw_flag = SharedFlag::new();
 
+        // Reset process-global Android UI state when a fresh Activity enters `android_main`.
+        HAS_FOCUS.store(true, Ordering::Relaxed);
+        IME_ALLOWED.store(false, Ordering::Release);
+        *IME_HIDE_AT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        LAST_IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+
         Ok(Self {
             android_app: android_app.clone(),
             window_target: event_loop::ActiveEventLoop {
@@ -234,6 +240,7 @@ impl<T: 'static> EventLoop<T> {
             match event {
                 MainEvent::InitWindow { .. } => {
                     callback(event::Event::Resumed, self.window_target());
+                    pending_redraw = true;
                 },
                 MainEvent::TerminateWindow { .. } => {
                     callback(event::Event::Suspended, self.window_target());
@@ -245,6 +252,7 @@ impl<T: 'static> EventLoop<T> {
                 },
                 MainEvent::GainedFocus => {
                     HAS_FOCUS.store(true, Ordering::Relaxed);
+                    pending_redraw = true;
                     callback(
                         event::Event::WindowEvent {
                             window_id: window::WindowId(WindowId),
@@ -293,6 +301,9 @@ impl<T: 'static> EventLoop<T> {
                 MainEvent::Resume { .. } => {
                     debug!("App Resumed - is running");
                     self.running = true;
+                    // On Android 12–16 (especially MediaTek/Infinix/Samsung), InitWindow frequently
+                    // arrives before Resume; guarantee a fresh redraw once running turns true.
+                    pending_redraw = true;
                 },
                 MainEvent::SaveState { .. } => {
                     // XXX: how to forward this state to applications?
@@ -308,9 +319,17 @@ impl<T: 'static> EventLoop<T> {
                     warn!("TODO: forward onStop notification to application");
                 },
                 MainEvent::Destroy => {
-                    // XXX: maybe exit mainloop to drop things before being
-                    // killed by the OS?
-                    warn!("TODO: forward onDestroy notification to application");
+                    // CRITICAL: `GameActivity`'s `android_app_free()` blocks the Android Java main
+                    // thread in `while (!android_app->destroyed) pthread_cond_wait(...)` until
+                    // `android_main()` returns. Exiting the event loop here prevents a permanent
+                    // UI-thread deadlock when `MediaPlaybackService` keeps the process alive in
+                    // the background and the user tries to reopen the app.
+                    debug!("App Destroyed - exiting winit event loop cleanly");
+                    self.running = false;
+                    IME_ALLOWED.store(false, Ordering::Release);
+                    *IME_HIDE_AT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    LAST_IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    self.window_target.p.exit();
                 },
                 MainEvent::InsetsChanged { .. } => {
                     // XXX: how to forward this state to applications?
@@ -938,6 +957,12 @@ impl Window {
         _window_attrs: window::WindowAttributes,
     ) -> Result<Self, error::OsError> {
         // FIXME this ignores requested window attributes
+
+        // Reset process-global Android UI state when a fresh Activity enters `android_main`.
+        HAS_FOCUS.store(true, Ordering::Relaxed);
+        IME_ALLOWED.store(false, Ordering::Release);
+        *IME_HIDE_AT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        LAST_IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()).clear();
 
         Ok(Self { app: el.app.clone(), redraw_requester: el.redraw_requester.clone() })
     }

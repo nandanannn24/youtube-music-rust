@@ -4,6 +4,7 @@
 # hub: src/backend.rs
 # hub: src/i18n.rs
 # hub: src/innertube.rs
+# hub: src/lib.rs
 # hub: src/locale.rs
 # hub: src/main.rs
 # hub: src/model.rs
@@ -42,6 +43,9 @@
           - "src/ui/{arrive,autoscroll,bar_swipe,colorpick,comments,cover_fade,dev,hotkeys,mini,mobile,nowplaying,pace,palette,pointer_hide,row_drag,settings_file,shell,theme_store,theme_updates,titlebar,vector,wheel}.rs"
           - src/ui/mini/**
           - assets/themes/**
+          - vendor/eframe/**
+          - vendor/epaint/**
+          - vendor/winit/**
 
 "area: library":
   - changed-files:

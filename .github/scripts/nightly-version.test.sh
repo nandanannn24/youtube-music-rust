@@ -23,8 +23,7 @@ expect() { # name, got, want
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got:  $(echo "$2" | tr '\n' ' ')"; echo "  want: $(echo "$3" | tr '\n' ' ')"; cat "$repo/.err"; fail=1; fi
 }
 
-# 2.0.x, older than 0.4.0 to the updater, isn't the newest release.
-setver 2.0.3; change "2.0.3"; git tag v2.0.3
+# Standard SemVer order: 0.4.0 tagged first.
 setver 0.4.0; change "0.4.0"; git tag v0.4.0
 # A release build: Cargo's version.
 expect "release build" "$(run false 20261126)" "version=0.4.0

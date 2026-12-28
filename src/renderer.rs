@@ -76,12 +76,24 @@ pub fn save(data_dir: &Path, r: Renderer) -> std::io::Result<()> {
 
 /// The API wgpu draws through here.
 pub fn api_name() -> &'static str {
-    if cfg!(any(target_os = "macos", target_os = "ios")) { "Metal" } else { "Vulkan" }
+    if cfg!(any(target_os = "macos", target_os = "ios")) {
+        "Metal"
+    } else if cfg!(windows) {
+        "DirectX 12 / Vulkan"
+    } else {
+        "Vulkan"
+    }
 }
 
 #[cfg(not(target_os = "android"))]
 pub fn backends() -> wgpu::Backends {
-    if cfg!(any(target_os = "macos", target_os = "ios")) { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN }
+    if cfg!(any(target_os = "macos", target_os = "ios")) {
+        wgpu::Backends::METAL
+    } else if cfg!(windows) {
+        wgpu::Backends::DX12 | wgpu::Backends::VULKAN
+    } else {
+        wgpu::Backends::VULKAN
+    }
 }
 
 /// eframe's wgpu settings: only [`backends`], so "Vulkan" never quietly means DX12 or GL.
@@ -110,8 +122,21 @@ pub fn available() -> bool {
     desc.backends = backends();
     let instance = wgpu::Instance::new(desc);
     let Ok(rt) = tokio::runtime::Builder::new_current_thread().build() else { return false };
-    let adapter = rt.block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
-    adapter.is_ok()
+    let hw = rt.block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
+    if hw.is_ok() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        // Windows 10/11 always ships Microsoft WARP (DX12 software adapter) as last-resort fallback.
+        let sw = rt.block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            force_fallback_adapter: true,
+            ..Default::default()
+        }));
+        sw.is_ok()
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 #[cfg(target_os = "android")]

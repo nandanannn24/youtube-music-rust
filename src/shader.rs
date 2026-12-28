@@ -937,7 +937,8 @@ pub fn install_glass(gl: &glow::Context) {
     }
     match make_glass(gl) {
         Ok(g) => {
-            let _ = GLASS.set(Mutex::new(Some(g)));
+            let slot = GLASS.get_or_init(|| Mutex::new(None));
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
         }
         Err(e) => log::warn!("frosted glass unavailable: {e:#}"),
     }

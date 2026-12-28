@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use crossbeam_channel::{Sender, unbounded};
 use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
@@ -29,14 +29,14 @@ pub struct Insets {
 }
 
 static JVM: OnceLock<JavaVM> = OnceLock::new();
-static BRIDGE: OnceLock<GlobalRef> = OnceLock::new();
+static BRIDGE: RwLock<Option<GlobalRef>> = RwLock::new(None);
 static FILES_DIR: OnceLock<PathBuf> = OnceLock::new();
 static MUSIC_DIR: OnceLock<PathBuf> = OnceLock::new();
 static LOCALE: OnceLock<String> = OnceLock::new();
 static TIMEZONE: OnceLock<String> = OnceLock::new();
 static INSETS: Mutex<Insets> = Mutex::new(Insets { top: 0.0, bottom: 0.0, left: 0.0, right: 0.0, ime_bottom: 0.0 });
-static WAKE: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
-static MEDIA_TX: OnceLock<(Sender<MediaControlEvent>, Direct)> = OnceLock::new();
+static WAKE: RwLock<Option<Arc<dyn Fn() + Send + Sync>>> = RwLock::new(None);
+static MEDIA_TX: RwLock<Option<(Sender<MediaControlEvent>, Direct)>> = RwLock::new(None);
 static NEXT_REQ: AtomicI64 = AtomicI64::new(1);
 static AT_ROOT: AtomicBool = AtomicBool::new(true);
 static BACK_PENDING: AtomicBool = AtomicBool::new(false);
@@ -85,15 +85,20 @@ pub fn set_android_app(app: &winit::platform::android::activity::AndroidApp) {
 }
 
 pub fn set_wake(wake: Arc<dyn Fn() + Send + Sync>) {
-    let _ = WAKE.set(wake);
+    *WAKE.write().unwrap_or_else(|e| e.into_inner()) = Some(wake);
+}
+
+pub fn clear_wake() {
+    *WAKE.write().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 pub fn set_media_channel(tx: Sender<MediaControlEvent>, direct: Direct) {
-    let _ = MEDIA_TX.set((tx, direct));
+    *MEDIA_TX.write().unwrap_or_else(|e| e.into_inner()) = Some((tx, direct));
 }
 
 fn wake_ui() {
-    if let Some(w) = WAKE.get() {
+    let wake = WAKE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(w) = wake {
         w();
     }
 }
@@ -128,7 +133,11 @@ pub fn take_back_request() -> bool {
 
 fn with_env<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> anyhow::Result<T>) -> anyhow::Result<T> {
     let vm = JVM.get().ok_or_else(|| anyhow::anyhow!("Android JVM not initialized"))?;
-    let bridge = BRIDGE.get().ok_or_else(|| anyhow::anyhow!("AeriBridge not initialized"))?;
+    let bridge = BRIDGE
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("AeriBridge not initialized"))?;
     let mut env = vm.attach_current_thread()?;
     f(&mut env, bridge.as_obj())
 }
@@ -158,7 +167,7 @@ pub extern "system" fn Java_app_aeri_music_AeriBridge_nativeInit(
     if !bridge.is_null()
         && let Ok(g) = env.new_global_ref(bridge)
     {
-        let _ = BRIDGE.set(g);
+        *BRIDGE.write().unwrap_or_else(|e| e.into_inner()) = Some(g);
     }
     if let Some(s) = get_string_opt(&mut env, &files_dir) {
         let _ = FILES_DIR.set(PathBuf::from(s));
@@ -213,7 +222,8 @@ pub extern "system" fn Java_app_aeri_music_AeriBridge_nativeOnMediaCommand(
     cmd: jint,
     arg: jlong,
 ) {
-    let Some((tx, direct)) = MEDIA_TX.get() else { return };
+    let media = MEDIA_TX.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let Some((tx, direct)) = media else { return };
     let ev = match cmd {
         1 => MediaControlEvent::Play,
         2 => MediaControlEvent::Pause,

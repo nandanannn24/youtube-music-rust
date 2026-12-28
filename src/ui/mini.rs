@@ -961,6 +961,13 @@ impl Mini {
         self.pill_lyric_view.release_hidden(pass);
     }
 
+    #[cfg(target_os = "android")]
+    pub fn reset_textures(&mut self) {
+        self.cover_tex = None;
+        self.lyric_view.reset_textures();
+        self.pill_lyric_view.reset_textures();
+    }
+
     /// The strip is showing (not mid-switch).
     pub fn showing(&self) -> bool {
         self.on && self.switch.is_none()

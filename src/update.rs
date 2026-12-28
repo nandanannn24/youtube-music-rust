@@ -365,9 +365,40 @@ fn asset_name(app: &str, kind: Kind, version: &str, os: &str, arch: &str) -> Str
     if portable { format!("{app}-portable-{version}{suffix}.zip") } else { format!("{app}-setup-{version}{suffix}.{setup}") }
 }
 
-/// The asset of `release` a copy updates from, by the app's name or else its old one.
+/// Release asset name using the repository's canonical `youtube-music-rust-<ver>-...` scheme.
+fn modern_asset_name(kind: Kind, version: &str, os: &str, arch: &str) -> Option<String> {
+    match (os, kind) {
+        ("windows", Kind::Installed) => {
+            let tag = if arch == "aarch64" { "arm64" } else { "x64" };
+            Some(format!("youtube-music-rust-{version}-windows-{tag}-setup.exe"))
+        }
+        ("windows", Kind::Portable) => {
+            let tag = if arch == "aarch64" { "arm64" } else { "x64" };
+            Some(format!("youtube-music-rust-{version}-windows-{tag}-portable.zip"))
+        }
+        ("macos", Kind::Installed) => {
+            let tag = if arch == "aarch64" { "arm64" } else { arch };
+            Some(format!("youtube-music-rust-{version}-macos-{tag}.dmg"))
+        }
+        ("macos", Kind::Portable) => {
+            let tag = if arch == "aarch64" { "arm64" } else { arch };
+            Some(format!("youtube-music-rust-{version}-macos-{tag}-portable.zip"))
+        }
+        ("linux", Kind::AppImage) => Some(format!("youtube-music-rust-{version}-linux-{arch}.AppImage")),
+        ("linux", Kind::Installed) => Some(format!("youtube-music-rust-{version}-linux-{arch}.tar.gz")),
+        ("linux", Kind::Portable) => Some(format!("youtube-music-rust-{version}-linux-{arch}-portable.tar.gz")),
+        _ => None,
+    }
+}
+
+/// The asset of `release` a copy updates from, by the modern release name or legacy names.
 fn find_asset<'a>(release: &'a serde_json::Value, kind: Kind, version: &str, os: &str, arch: &str) -> Option<&'a serde_json::Value> {
     let assets = release["assets"].as_array()?;
+    if let Some(want) = modern_asset_name(kind, version, os, arch)
+        && let Some(found) = assets.iter().find(|a| a["name"] == want.as_str())
+    {
+        return Some(found);
+    }
     ASSET_APPS.iter().find_map(|app| {
         let want = asset_name(app, kind, version, os, arch);
         assets.iter().find(|a| a["name"] == want.as_str())
@@ -525,28 +556,16 @@ fn spawn(cmd: &mut Command) -> bool {
     cmd.spawn().inspect_err(|e| log::warn!("update: couldn't start {}: {e}", cmd.get_program().display())).is_ok()
 }
 
-/// `a` is newer than `b` (dotted numeric versions, a leading "v" ignored). A nightly
-/// (`0.4.1-nightly.20261126`) is named after the version it leads up to, so it's older
-/// than that release and newer than any lower version; nightlies of a version go by
-/// build. Nightlies before 0.4.1 were named after the release before them
-/// (`0.4.0-nightly.20261125`, built after 0.4.0), so they count as before it now:
-/// only copies from before this run them, and they go on to the newer names
-/// (`0.4.1-nightly.*` is newer than them by the old order too).
-///
-/// 2.0.x was a joke between 0.3.4 and 0.4.0, so it counts as 0.3.4.x: 2.0.2
-/// and the 2.0.3 that brings it back go on to 0.4.0, and nothing goes back to them.
-/// A real 2.0 would have to skip to 2.1.
+/// `a` is newer than `b` (dotted numeric SemVer, a leading "v" ignored). A nightly
+/// (`2.0.1-nightly.20261228`) leads up to its base release, so it sorts before that
+/// release and after any lower release; nightlies of the same version sort by build.
 pub fn newer(a: &str, b: &str) -> bool {
     let nums = |s: &str| s.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    let base = |s: &str| match nums(s).as_slice() {
-        [2, 0, rest @ ..] => [0, 3, 4].iter().chain(rest).copied().collect(),
-        n => n.to_vec(),
-    };
     let parse = |v: &str| {
         let v = v.trim_start_matches('v');
         match v.split_once(NIGHTLY) {
-            Some((b, build)) => (base(b), Some(nums(build))),
-            None => (base(v), None),
+            Some((b, build)) => (nums(b), Some(nums(build))),
+            None => (nums(v), None),
         }
     };
     let cmp = |a: &[u64], b: &[u64]| {
@@ -1264,6 +1283,34 @@ name=io.github.grapedjuice.ytm-rs
                 assert_eq!(found(&release(&others)), None);
             }
         }
+        // Modern canonical release asset names (youtube-music-rust-<ver>-...).
+        let modern = release(&[
+            "youtube-music-rust-2.0.0-windows-x64-setup.exe",
+            "youtube-music-rust-2.0.0-windows-arm64-setup.exe",
+            "youtube-music-rust-2.0.0-windows-x64-portable.zip",
+            "youtube-music-rust-2.0.0-macos-arm64.dmg",
+            "youtube-music-rust-2.0.0-linux-x86_64.AppImage",
+        ]);
+        assert_eq!(
+            find_asset(&modern, Kind::Installed, "2.0.0", "windows", "x86_64").and_then(|a| a["name"].as_str()),
+            Some("youtube-music-rust-2.0.0-windows-x64-setup.exe")
+        );
+        assert_eq!(
+            find_asset(&modern, Kind::Installed, "2.0.0", "windows", "aarch64").and_then(|a| a["name"].as_str()),
+            Some("youtube-music-rust-2.0.0-windows-arm64-setup.exe")
+        );
+        assert_eq!(
+            find_asset(&modern, Kind::Portable, "2.0.0", "windows", "x86_64").and_then(|a| a["name"].as_str()),
+            Some("youtube-music-rust-2.0.0-windows-x64-portable.zip")
+        );
+        assert_eq!(
+            find_asset(&modern, Kind::Installed, "2.0.0", "macos", "aarch64").and_then(|a| a["name"].as_str()),
+            Some("youtube-music-rust-2.0.0-macos-arm64.dmg")
+        );
+        assert_eq!(
+            find_asset(&modern, Kind::AppImage, "2.0.0", "linux", "x86_64").and_then(|a| a["name"].as_str()),
+            Some("youtube-music-rust-2.0.0-linux-x86_64.AppImage")
+        );
         assert!(find_asset(&json!({}), Kind::Deb, "0.4.1", "linux", "x86_64").is_none());
     }
 
@@ -1301,21 +1348,16 @@ name=io.github.grapedjuice.ytm-rs
         assert!(newer("v0.4.0", "0.4.0-nightly.20261126"));
     }
 
-    /// 2.0.x counts as 0.3.4.x: 2.0.2 and 2.0.3 go on to 0.4.x and its nightlies, and
-    /// nothing goes back to them.
+    /// Standard SemVer order: 2.0.0 is strictly newer than 1.0.0 and 0.x releases.
     #[test]
     fn two_point_oh() {
-        for v in ["2.0.2", "2.0.3", "2.0.2-nightly.20261124"] {
-            for later in ["v0.4.0", "v0.4.1-nightly.20261126", "v0.4.1", "v0.5.0-nightly.20261201"] {
-                assert!(newer(later, v), "{later} over {v}");
-                assert!(!newer(&format!("v{v}"), later.trim_start_matches('v')), "{v} over {later}");
-            }
-        }
-        assert!(newer("v2.0.3", "2.0.2"));
-        assert!(newer("v2.0.2", "0.3.4"));
-        assert!(wanted("v0.4.1-nightly.20261126", "2.0.2", true));
-        assert!(wanted("v0.4.0", "2.0.3", false));
-        assert!(!wanted("v2.0.3", "0.4.1-nightly.20261126", true));
+        assert!(newer("v2.0.0", "1.0.0"));
+        assert!(newer("v2.0.0", "0.4.0"));
+        assert!(newer("v2.0.1", "2.0.0"));
+        assert!(newer("v2.0.0", "2.0.0-nightly.20261228"));
+        assert!(!newer("v1.0.0", "2.0.0"));
+        assert!(wanted("v2.0.0", "1.0.0", false));
+        assert!(wanted("v2.0.1-nightly.20261229", "2.0.0", true));
     }
 
     fn release(tag: &str, prerelease: bool) -> serde_json::Value {
@@ -1323,7 +1365,7 @@ name=io.github.grapedjuice.ytm-rs
     }
 
     /// What the feed would list, newest first: `extra`, then the releases up to now, with
-    /// nightlies of the old naming, a test build and a draft.
+    /// nightlies, a test build and a draft.
     fn feed(extra: &[serde_json::Value]) -> serde_json::Value {
         let mut list = extra.to_vec();
         list.extend([
@@ -1332,9 +1374,6 @@ name=io.github.grapedjuice.ytm-rs
             release("v0.4.0-nightly.20261126", true),
             release("v0.4.0-nightly.20261125", true),
             release("v0.4.0", false),
-            release("v2.0.3", false),
-            release("v2.0.2-nightly.20261124", true),
-            release("v2.0.2", false),
             release("v0.3.4-nightly.20261122", true),
             release("v0.3.4", false),
         ]);

@@ -59,10 +59,13 @@ Grab prebuilt packages and checksums from **[GitHub Releases](https://github.com
 
 | Platform | Asset | How to Install |
 | :--- | :--- | :--- |
-| **Windows (x64 Installer)** | `youtube-music-rust-1.0.0-windows-x64-setup.exe` | Run the installer (`More info → Run anyway` if SmartScreen prompts). Includes `WebView2Loader.dll`. |
-| **Windows (x64 Portable)** | `youtube-music-rust-1.0.0-windows-x64-portable.zip` | Unzip anywhere and launch `ytm-rs.exe` — zero installation required. |
-| **Android (ARM64)** | `youtube-music-rust-1.0.0-android-arm64-v8a.apk` | Enable *Install unknown apps* and open the APK (Android 8.0+). |
-| **iOS (iPhone / iPad)** | `youtube-music-rust-1.0.0-ios.ipa` | Sideload free with SideStore or Sideloadly — see [ios/INSTALL_IOS.md](ios/INSTALL_IOS.md). |
+| **Windows 10 / 11 (x64 Installer)** | `youtube-music-rust-2.0.0-windows-x64-setup.exe` | Run the installer (`More info → Run anyway` if SmartScreen prompts). Self-contained with DirectX 12 + Vulkan + OpenGL fallback. |
+| **Windows 10 / 11 (x64 Portable)** | `youtube-music-rust-2.0.0-windows-x64-portable.zip` | Unzip anywhere (or launch `ytm-rs.exe` directly) — zero DLL dependencies. |
+| **Windows 11 (ARM64)** | `youtube-music-rust-2.0.0-windows-arm64-setup.exe` | Native ARM64 installer & portable `.zip` for Snapdragon / Copilot+ PCs. |
+| **Android (Universal 64-bit & 32-bit)** | `youtube-music-rust-2.0.0-android-universal.apk` | Enable *Install unknown apps* and open the APK (Android 8.0–16, `arm64-v8a` + `armeabi-v7a`). |
+| **iOS (iPhone / iPad)** | `youtube-music-rust-2.0.0-ios.ipa` | Sideload free with SideStore or Sideloadly — see [ios/INSTALL_IOS.md](ios/INSTALL_IOS.md). |
+| **macOS (Apple Silicon / Intel)** | `youtube-music-rust-2.0.0-macos-arm64.dmg` / `x86_64.dmg` | Open `.dmg` and drag into Applications (`xattr -dr com.apple.quarantine` on first launch). |
+| **Linux (x86_64)** | `youtube-music-rust-2.0.0-linux-x86_64.tar.gz` | Extract and run `./install.sh` or launch `./ytm-rs` directly. |
 
 Verify every download against the attached `SHA256SUMS.txt` on the Release page.
 

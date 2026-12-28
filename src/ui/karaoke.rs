@@ -1541,6 +1541,12 @@ impl View {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn reset_textures(&mut self) {
+        self.glow = Glow::default();
+        self.shown_pass = 0;
+    }
+
     pub fn resume(&mut self) {
         self.user_until = 0.0;
     }

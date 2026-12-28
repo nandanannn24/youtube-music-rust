@@ -7,18 +7,18 @@
 ;   iscc /DArm64 installer\ytm-rs.iss  ->  aeri-setup-<version>-arm64.exe
 
 #define AppName "YouTube Music Rust"
-; A nightly build passes its own: iscc /DAppVersion=1.0.1-nightly.20261227
+; A nightly build passes its own: iscc /DAppVersion=2.0.1-nightly.20261228
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "2.0.0"
 #endif
 #define AppExe "ytm-rs.exe"
 #ifdef Arm64
   #define Arch "arm64"
-  #define Suffix "-arm64"
+  #define ArchTag "arm64"
   #define BinDir "..\target\aarch64-pc-windows-msvc\release"
 #else
   #define Arch "x64compatible"
-  #define Suffix ""
+  #define ArchTag "x64"
   #define BinDir "..\target\release"
 #endif
 
@@ -40,7 +40,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0
-OutputBaseFilename=youtube-music-rust-{#AppVersion}-windows-x64-setup{#Suffix}
+OutputBaseFilename=youtube-music-rust-{#AppVersion}-windows-{#ArchTag}-setup
 Compression=lzma2/ultra
 SolidCompression=yes
 WizardStyle=modern
@@ -52,7 +52,7 @@ CloseApplications=yes
 [Messages]
 ; Setup shows this when the processor isn't allowed, and on ARM64 that only happens on an
 ; Intel or AMD PC, where the default "doesn't support this version of Windows" misleads (#117).
-WindowsVersionNotSupported=This is the Aeri installer for Windows on ARM PCs, and this PC has an Intel or AMD processor.%n%nDownload aeri-setup-{#AppVersion}.exe instead, the one without -arm64 in its name.
+WindowsVersionNotSupported=This is the YouTube Music Rust installer for Windows on ARM64 PCs, and this PC has an Intel or AMD processor.%n%nDownload youtube-music-rust-{#AppVersion}-windows-x64-setup.exe instead.
 #endif
 
 [Tasks]
